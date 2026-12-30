@@ -14,7 +14,7 @@ from email.message import EmailMessage
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
-VERSION = "1.1"
+VERSION = "1.2"
 PORT = int(os.environ.get("ZFS_HELFER_PORT", "8099"))
 DATA = "/var/lib/zfs-helfer"
 PROG = "/usr/local/lib/zfs-helfer/zfs-helfer.py"
@@ -272,9 +272,9 @@ def smart_values(j):
         n = int(m.group()) if (m := re.match(r"\d+", raw)) else 0
         name, i, norm = a.get("name", ""), a.get("id"), a.get("value")
         failed = a.get("when_failed") or ""
-        v["attrs"].append({"id": i, "name": name.replace("_", " "), "value": norm, "worst": a.get("worst"), "thresh": a.get("thresh"), "raw": raw, "failed": failed})
+        v["attrs"].append({"id": i, "name": name, "value": norm, "worst": a.get("worst"), "thresh": a.get("thresh"), "raw": raw, "failed": failed})
         if failed and _dig(a, ("flags", "prefailure")):
-            v["failNow" if failed == "now" else "failPast"] = name.replace("_", " ")
+            v["failNow" if failed == "now" else "failPast"] = name
         for key, ids, word in (("realloc", (5,), "eallocat"), ("pending", (197,), "ending"), ("unc", (198,), "ncorrect"), ("reported", (187,), "ncorrect"),
                                ("crc", (199,), "CRC"), ("spin", (10,), "Spin_Retry"), ("e2e", (184,), "End-to-End")):
             if i in ids and word in name:
@@ -356,20 +356,20 @@ def health(v, old=None, zfs_errors=0):
         if last and last["result"] == "fehler":
             add(3, "Der letzte Selbsttest ist fehlgeschlagen.")
         if n("pending"):
-            add(3 if n("pending") >= 10 else 2, f"{n('pending')} Stellen lassen sich gerade nicht sicher lesen.")
+            add(3 if n("pending") >= 10 else 2, f"{n('pending')} Stellen lassen sich gerade nicht sicher lesen (Current Pending Sectors).")
         if n("unc"):
-            add(2, f"{n('unc')} Stellen sind endgültig unlesbar.")
+            add(2, f"{n('unc')} Stellen sind endgültig unlesbar (Offline Uncorrectable).")
         if n("realloc"):
             up = grown("realloc")
-            add(2 if up or n("realloc") >= 10 else 1, f"{n('realloc')} defekte Stellen hat die Platte schon durch Reserve ersetzt" + (f", davon {up} neu im letzten Monat." if up else "."))
+            add(2 if up or n("realloc") >= 10 else 1, f"{n('realloc')} defekte Stellen hat die Platte schon durch Reserve ersetzt (Reallocated Sectors)" + (f", davon {up} neu im letzten Monat." if up else "."))
         if n("e2e"):
             add(2, "Die Platte hat Daten intern falsch übertragen.")
         if n("reported"):
-            add(2 if n("reported") >= 10 or grown("reported") else 1, f"{n('reported')} Lesefehler konnte die Platte nicht selbst beheben.")
+            add(2 if n("reported") >= 10 or grown("reported") else 1, f"{n('reported')} Lesefehler konnte die Platte nicht selbst beheben (Reported Uncorrectable Errors).")
         if n("spin"):
             add(1, "Der Motor brauchte mehrere Anläufe zum Starten.")
         if n("media"):
-            add(2 if n("media") >= 10 or grown("media") else 1, f"{n('media')} Datenfehler hat die Platte gezählt.")
+            add(2 if n("media") >= 10 or grown("media") else 1, f"{n('media')} Datenfehler hat die Platte gezählt (Media Errors).")
         c = n("critical")
         if c & 1 or (v["spare"] is not None and v["spareMin"] and v["spare"] < v["spareMin"]):
             add(3, "Die Reserve an Ersatzspeicher ist fast aufgebraucht.")
@@ -379,7 +379,7 @@ def health(v, old=None, zfs_errors=0):
             add(3, "Die Platte lässt nur noch Lesen zu.")
         w = v["wear"]
         if w is not None and w >= 75:
-            add(2 if w >= 90 else 1, f"{w} % der vom Hersteller vorgesehenen Lebensdauer sind verbraucht.")
+            add(2 if w >= 90 else 1, f"{w} % der vom Hersteller vorgesehenen Lebensdauer sind verbraucht (Percentage Used).")
         hot = 70 if v["ssd"] else 50
         if n("temp") >= hot:
             add(1, f"Sie ist mit {v['temp']} °C zu warm. Prüfe Lüfter und Luftstrom.")
@@ -387,8 +387,8 @@ def health(v, old=None, zfs_errors=0):
             add(1, f"Sie läuft schon {n('hours') / 8766:.1f} Jahre. Ab etwa 6 Jahren fallen Festplatten häufiger aus.".replace(".", ",", 1))
         if n("crc"):
             up = grown("crc")
-            add(1 if up else 0, f"{up} neue Übertragungsfehler im letzten Monat. Tausche das Datenkabel, nicht die Platte." if up else
-                f"{n('crc')} Übertragungsfehler seit dem ersten Tag. Steigt die Zahl nicht weiter, ist das unwichtig.")
+            add(1 if up else 0, f"{up} neue Übertragungsfehler (CRC Errors) im letzten Monat. Tausche das Datenkabel, nicht die Platte." if up else
+                f"{n('crc')} Übertragungsfehler (CRC Errors) seit dem ersten Tag. Steigt die Zahl nicht weiter, ist das unwichtig.")
     level = max((x["level"] for x in R), default=0) if v.get("ok") or R else None
     R.sort(key=lambda x: -x["level"])
     left, w, h = None, v.get("wear"), v.get("hours")
@@ -1630,9 +1630,9 @@ function system(){const a=S.arc;return `<section class="pool"><div class="foot p
  ${a?`<div><h2>ZFS-Cache im Arbeitsspeicher</h2><p style="margin-top:6px"><b>${size(a.size)} von höchstens ${size(a.max)}</b></p><div class="bar"><i style="width:${Math.min(100,a.size/a.max*100)}%"></i></div><p class="meta">${a.rate!=null?a.rate+" % der Zugriffe kamen direkt aus dem Arbeitsspeicher. ":""}Es ist normal, dass ZFS viel davon belegt. Brauchen VMs mehr, gibt es einen Teil wieder her.</p></div>`:""}</div>
  <details data-k="log" ${open.log?"open":""}><summary>Protokoll (${S.log.length})</summary><div class="scroll">${S.log.length?`<table>${S.log.map(x=>`<tr><td style="white-space:nowrap">${day(x.t)}</td><td>${esc(x.text)}</td></tr>`).join("")}</table>`:"<p>Noch keine Einträge.</p>"}</div></details></section>`}
 /* ---- Gesundheit einer Platte ---- */
-const KEYS=[["realloc","Ersetzte Stellen","Defekte Stellen, für die Reserve eingesprungen ist. Sollte 0 sein und nicht wachsen."],["pending","Unsichere Stellen","Lassen sich gerade nicht sicher lesen. Sollte 0 sein."],["unc","Unlesbare Stellen","Endgültig nicht mehr lesbar. Sollte 0 sein."],["reported","Nicht behobene Lesefehler","Sollte 0 sein."],["media","Datenfehler","Sollte 0 sein."],["crc","Übertragungsfehler","Liegen fast immer am Kabel, nicht an der Platte."],["wear","Verbrauchte Lebensdauer","Angabe des Herstellers. 100 % heißt: vorgesehene Schreibmenge erreicht, nicht sofort kaputt.",x=>x+" %"],["spare","Übrige Reserve","Ersatzspeicher, den die Platte noch hat.",x=>x+" %"],["written","Insgesamt geschrieben","SSDs altern vor allem durch Schreiben.",size],["temp","Temperatur","SSDs bis etwa 70 °C, Festplatten bis etwa 50 °C.",x=>x+" °C"],["hours","Betriebszeit","",yrs],["cycles","Einschaltvorgänge",""]];
+const KEYS=[["realloc","Reallocated Sectors","Defekte Stellen, für die Reserve eingesprungen ist. Sollte 0 sein und nicht wachsen."],["pending","Current Pending Sectors","Lassen sich gerade nicht sicher lesen. Sollte 0 sein."],["unc","Offline Uncorrectable","Endgültig nicht mehr lesbar. Sollte 0 sein."],["reported","Reported Uncorrectable Errors","Lesefehler, die die Platte nicht selbst beheben konnte. Sollte 0 sein."],["media","Media Errors","Datenfehler, die die Platte gezählt hat. Sollte 0 sein."],["crc","CRC Errors","Übertragungsfehler. Liegen fast immer am Kabel, nicht an der Platte."],["wear","Percentage Used","Angabe des Herstellers. 100 % heißt: vorgesehene Schreibmenge erreicht, nicht sofort kaputt.",x=>x+" %"],["spare","Available Spare","Ersatzspeicher, den die Platte noch hat.",x=>x+" %"],["written","Data Written","SSDs altern vor allem durch Schreiben.",size],["temp","Temperature","SSDs bis etwa 70 °C, Festplatten bis etwa 50 °C.",x=>x+" °C"],["hours","Power-On Time","So lange lief die Platte insgesamt.",yrs],["cycles","Power Cycle Count","Wie oft die Platte eingeschaltet wurde."]];
 function healthDlg(){const d=H.d;if(!d){set($("#dlg"),`<div class="dh"><h2 id="dt">Platte wird ausgelesen …</h2><button data-a="close">Schließen</button></div><div class="db">${H.err?`<p class="err" style="margin-top:14px">${esc(H.err)}</p>`:""}</div>`,"dlg");if(!$("#dlg").open)$("#dlg").showModal();return}
- const h=d.health,v=d.values,p=d.past,dv=`data-dev="${esc(d.dev)}"`,R={ok:"Bestanden",fehler:"Fehlgeschlagen",abbruch:"Abgebrochen"};
+ const h=d.health,v=d.values,p=d.past,dv=`data-dev="${esc(d.dev)}"`,R={ok:"Passed",fehler:"Failed",abbruch:"Aborted"};
  const rows=KEYS.filter(k=>v[k[0]]!=null).map(([k,n,t,f])=>`<tr><td>${n}<div class="meta">${t}</div></td><td class="num">${(f||(x=>x.toLocaleString("de-DE")))(v[k])}</td>${p?`<td class="num">${p[k]!=null?(f||(x=>x.toLocaleString("de-DE")))(p[k]):"–"}</td>`:""}</tr>`).join("");
  const b=`<div class="dh"><div><span class="tag">${esc(d.serial||d.dev)}</span><h2 id="dt">${esc(d.model)}</h2><span class="meta">${size(d.size)} · ${esc(d.use)}</span></div><button data-a="close">Schließen</button></div><div class="db">
  <h3 style="font-size:22px;margin-top:16px">${badge(h)}</h3><p>${esc(h.advice)}</p>${h.reasons.length?`<ul class="why">${h.reasons.map(x=>`<li>${esc(x.text)}</li>`).join("")}</ul>`:""}
@@ -1641,8 +1641,8 @@ function healthDlg(){const d=H.d;if(!d){set($("#dlg"),`<div class="dh"><h2 id="d
  <div class="row" style="margin-top:14px">${d.guid&&h.level>=2?`<button class="go" data-a="wiz" data-pool="${esc(d.pool)}" data-guid="${esc(d.guid)}">Platte ersetzen</button>`:""}<button data-a="reread" ${dv}>Neu auslesen</button></div>
  ${rows?`<h3>Wichtige Werte</h3><div class="scroll"><table><tr><th>Wert</th><th class="num">Heute</th>${p?`<th class="num">Am ${new Date(p.day).toLocaleDateString("de-DE")}</th>`:""}</tr>${rows}</table></div>${p?"":`<p class="meta">Vergleiche mit früher erscheinen ab morgen.</p>`}`:""}
  ${v.ok?`<h3>Selbsttest</h3><p>Die Platte prüft sich dabei selbst. Deine Daten bleiben unverändert, der Server läuft weiter.</p>${v.running!=null?`<p style="margin-top:8px"><b>Test läuft: ${v.running} %</b></p><div class="bar"><i style="width:${v.running}%"></i></div><button class="link" data-a="selftest" data-kind="abort" ${dv}>Abbrechen</button>`:`<div class="row" style="margin-top:8px"><button data-a="selftest" data-kind="short" ${dv}>Kurzer Test (etwa 2 Minuten)</button><button data-a="selftest" data-kind="long" ${dv}>Langer Test (kann Stunden dauern)</button></div>`}
- ${v.tests.length?`<table style="margin-top:12px"><tr><th>Test</th><th>Ergebnis</th><th class="num">Bei Betriebszeit</th></tr>${v.tests.slice(0,8).map(t=>`<tr><td>${t.long?"Lang":"Kurz"}</td><td class="${t.result==="fehler"?"err":""}">${R[t.result]}</td><td class="num">${t.hours!=null?t.hours.toLocaleString("de-DE")+" Std.":"–"}</td></tr>`).join("")}</table>`:`<p class="meta" style="margin-top:8px">Noch kein abgeschlossener Test.</p>`}`:""}
- ${v.attrs.length?`<details data-k="attrs" ${open.attrs?"open":""}><summary>Alle SMART-Werte (${v.attrs.length})</summary><div class="scroll"><table><tr><th class="num">Nr.</th><th>Name</th><th class="num">Wert</th><th class="num">Schlechtester</th><th class="num">Grenze</th><th class="num">Rohwert</th></tr>${v.attrs.map(a=>`<tr><td class="num">${a.id}</td><td class="${a.failed==="now"?"err":""}">${esc(a.name)}</td><td class="num">${a.value??"–"}</td><td class="num">${a.worst??"–"}</td><td class="num">${a.thresh??"–"}</td><td class="num">${esc(a.raw)}</td></tr>`).join("")}</table></div></details>`:""}
+ ${v.tests.length?`<table style="margin-top:12px"><tr><th>Self-test</th><th>Result</th><th class="num">Power-On Hours</th></tr>${v.tests.slice(0,8).map(t=>`<tr><td>${t.long?"Extended":"Short"}</td><td class="${t.result==="fehler"?"err":""}">${R[t.result]}</td><td class="num">${t.hours!=null?t.hours.toLocaleString("de-DE")+" h":"–"}</td></tr>`).join("")}</table>`:`<p class="meta" style="margin-top:8px">Noch kein abgeschlossener Test.</p>`}`:""}
+ ${v.attrs.length?`<details data-k="attrs" ${open.attrs?"open":""}><summary>All SMART Attributes (${v.attrs.length})</summary><div class="scroll"><table><tr><th class="num">ID</th><th>Attribute</th><th class="num">Value</th><th class="num">Worst</th><th class="num">Threshold</th><th class="num">Raw Value</th></tr>${v.attrs.map(a=>`<tr><td class="num">${a.id}</td><td class="${a.failed==="now"?"err":""}">${esc(a.name)}</td><td class="num">${a.value??"–"}</td><td class="num">${a.worst??"–"}</td><td class="num">${a.thresh??"–"}</td><td class="num">${esc(a.raw)}</td></tr>`).join("")}</table></div></details>`:""}
  ${H.log==null?`<button class="link" data-a="smartlog" ${dv}>Vollständiges SMART-Protokoll anzeigen</button>`:`<h3>Vollständiges SMART-Protokoll</h3><pre tabindex="0">${esc(H.log)}</pre>`}
  <p class="meta" style="margin-top:14px">Ausgelesen: ${v.at?day(v.at):"–"}</p></div>`;
  const pre=$("#dlg pre"),sc=[$("#dlg").scrollTop,pre?pre.scrollTop:0];set($("#dlg"),b,"dlg");$("#dlg").scrollTop=sc[0];if($("#dlg pre"))$("#dlg pre").scrollTop=sc[1];if(!$("#dlg").open)$("#dlg").showModal()}

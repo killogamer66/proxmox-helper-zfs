@@ -10,7 +10,7 @@ Eine einfache deutsche Weboberfläche für ZFS auf Proxmox VE. Sie erklärt den 
 - **Platten:** Seriennummer, Temperatur, Laufzeit, Fehler
 - **Plattentausch:** richtige Platte finden, abmelden, neue aufnehmen, Fortschritt sehen. Bei Startplatten mit `proxmox-boot-tool` wird die neue Platte auch startfähig gemacht.
 - **Speicherplatz:** was wie viel belegt, auch durch Snapshots
-- **Gesundheit jeder Platte:** Bewertung von „Gut“ bis „Jetzt tauschen“ mit Begründung, Vergleich mit früher, alle SMART-Werte, vollständiges Protokoll
+- **Gesundheit jeder Platte:** Bewertung von „Gut“ bis „Jetzt tauschen“ mit Begründung, Vergleich mit früher, alle SMART-Werte mit ihren englischen Originalnamen, vollständiges Protokoll
 - **Selbsttests** der Platten starten und Ergebnisse sehen
 - **Warnungen**, sobald eine Platte oder ein Pool schlechter wird, auf Wunsch über die Benachrichtigungen von Proxmox
 - **Prognose**, wann ein Pool voll wird (ab zwei Wochen Verlauf)
