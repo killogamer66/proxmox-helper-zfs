@@ -10,13 +10,20 @@ Eine einfache deutsche Weboberfläche für ZFS auf Proxmox VE. Sie erklärt den 
 - **Platten:** Seriennummer, Temperatur, Laufzeit, Fehler
 - **Plattentausch:** richtige Platte finden, abmelden, neue aufnehmen, Fortschritt sehen. Bei Startplatten mit `proxmox-boot-tool` wird die neue Platte auch startfähig gemacht.
 - **Speicherplatz:** was wie viel belegt, auch durch Snapshots
-- **Prüfung (Scrub) und Snapshots** starten
+- **Gesundheit jeder Platte:** Bewertung von „Gut“ bis „Jetzt tauschen“ mit Begründung, Vergleich mit früher, alle SMART-Werte, vollständiges Protokoll
+- **Selbsttests** der Platten starten und Ergebnisse sehen
+- **Warnungen**, sobald eine Platte oder ein Pool schlechter wird, auf Wunsch über die Benachrichtigungen von Proxmox
+- **Prognose**, wann ein Pool voll wird (ab zwei Wochen Verlauf)
+- **Prüfung (Scrub), TRIM und Snapshots** starten
+- **Protokoll** aller Aktionen und Warnungen
+
+![Gesundheit einer erfundenen Platte](docs/gesundheit.png)
 
 Snapshots löschen oder zurückrollen führt das Tool nicht selbst aus. Es zeigt nur den Befehl.
 
-## Installieren
+## Installieren und aktualisieren
 
-Eine Datei, keine weiteren Pakete. Als root auf dem Proxmox-Server, im Ordner mit der Datei:
+Eine Datei, keine weiteren Pakete. Zum Aktualisieren denselben Befehl mit der neuen Datei ausführen, Passwort und Verlauf bleiben erhalten. Als root auf dem Proxmox-Server, im Ordner mit der Datei:
 
 ```bash
 python3 zfs-helfer.py install
@@ -36,9 +43,19 @@ Danach `https://DEINE-IP:8099` öffnen. Das Zertifikat ist selbst erstellt, desh
 - Zugriff nur aus privaten Netzen, mit Passwort und über HTTPS. Hinter einem Reverse Proxy greift die Prüfung auf private Netze nicht.
 - Beim Aufnehmen einer neuen Platte wird deren Inhalt gelöscht. Sind Daten darauf, verlangt das Tool vorher ihre Seriennummer.
 
+## Wie die Bewertung zustande kommt
+
+| Stufe | Beispiele |
+| --- | --- |
+| Im Auge behalten | einzelne ersetzte Stellen, 75 % Lebensdauer verbraucht, zu warm, neue Kabelfehler, sehr alt |
+| Bald tauschen | ersetzte Stellen nehmen zu oder sind 10 und mehr, unlesbare Stellen, 90 % Lebensdauer verbraucht |
+| Jetzt tauschen | die Platte meldet selbst einen Ausfall, Selbsttest fehlgeschlagen, Reserve aufgebraucht |
+
+Die Grenzen sind Erfahrungswerte. Platten können auch ohne Vorwarnung ausfallen. Bei Modellen, die smartctl nicht kennt, zeigt das Tool nur dann eine Abnutzung an, wenn die Platte sie in genormter Form liefert.
+
 ## Stand der Tests
 
-Der Plattentausch wurde in virtuellen Maschinen (Ubuntu) mit OpenZFS 2.2 und 2.4 an gespiegelten Pools getestet. **Nicht getestet** sind das echte `proxmox-boot-tool` und RAIDZ-Pools. Prüfe nach dem Tausch einer Startplatte mit `proxmox-boot-tool status`, ob beide Platten aufgeführt sind.
+Der Plattentausch wurde in virtuellen Maschinen (Ubuntu) mit OpenZFS 2.2 und 2.4 an gespiegelten Pools getestet. Die Gesundheitsbewertung wurde mit SMART-Ausgaben echter SATA-, NVMe- und SAS-Platten geprüft. **Nicht getestet** sind das echte `proxmox-boot-tool` und RAIDZ-Pools. Prüfe nach dem Tausch einer Startplatte mit `proxmox-boot-tool status`, ob beide Platten aufgeführt sind.
 
 Nutzung auf eigene Gefahr. Ein aktuelles Backup gehört vor jeden Plattentausch.
 
