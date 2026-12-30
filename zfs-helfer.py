@@ -1215,7 +1215,11 @@ class DemoSystem(RealSystem):
                 self.tests.pop(self.d[os.path.basename(dev)]["serial"], None)
             elif "-j" in a:
                 return 0, json.dumps(self.smart_json(dev)), ""
-            return 0, "Demo: Hier steht auf einem echten Server die vollständige Ausgabe von smartctl -x.", ""
+            d = self.d[os.path.basename(dev)]
+            rows = "".join(f"{x['id']:3} {x['name']:<24}0x0033   {x['value']:03}   {x['worst']:03}   {x['thresh']:03}    -    {x['raw']['string']}\n" for x in self.smart_json(dev)["ata_smart_attributes"]["table"])
+            return 0, (f"smartctl 7.4 (Demo, erfundene Werte)\n\n=== START OF INFORMATION SECTION ===\nDevice Model:     {d['model']}\nSerial Number:    {d['serial']}\n\n"
+                       "=== START OF READ SMART DATA SECTION ===\nSMART overall-health self-assessment test result: PASSED\n\n"
+                       f"ID# ATTRIBUTE_NAME          FLAGS    VALUE WORST THRESH FAIL RAW_VALUE\n{rows}"), ""
         if a[:2] == ["zpool", "trim"]:
             self.trims[a[2]] = time.time()
         if a[:2] == ["zfs", "list"] and "snapshot" in a:
@@ -1584,6 +1588,10 @@ li p{margin:6px 0 10px;max-width:62ch}
 ul.why{margin:8px 0 0;padding-left:20px;max-width:64ch}ul.why li{margin:4px 0}
 .db h3{margin:24px 0 6px}.db .scroll{padding:0}.db details{border:0}.db summary{padding:12px 0}
 pre{font:13px/1.45 var(--mono);background:var(--sunk);border-radius:6px;padding:12px;overflow:auto;max-height:420px;margin:0}
+.tabs{display:flex;gap:4px;padding:8px 24px 0;border-bottom:1px solid var(--line)}
+.tabs button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;color:var(--mute);font-weight:600}
+.tabs button[aria-selected=true]{color:var(--ink);border-color:var(--act)}
+#smartlog{max-height:60vh;user-select:text}
 .panel{padding:20px 24px}.panel h2,.ph{font-size:20px}.ph{padding:20px 24px 10px}
 code{font:14px var(--mono);background:var(--sunk);padding:2px 6px;border-radius:4px;overflow-wrap:anywhere}
 #login{max-width:360px;margin:12vh auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:28px}
@@ -1634,7 +1642,7 @@ const KEYS=[["realloc","Reallocated Sectors","Defekte Stellen, für die Reserve 
 function healthDlg(){const d=H.d;if(!d){set($("#dlg"),`<div class="dh"><h2 id="dt">Platte wird ausgelesen …</h2><button data-a="close">Schließen</button></div><div class="db">${H.err?`<p class="err" style="margin-top:14px">${esc(H.err)}</p>`:""}</div>`,"dlg");if(!$("#dlg").open)$("#dlg").showModal();return}
  const h=d.health,v=d.values,p=d.past,dv=`data-dev="${esc(d.dev)}"`,R={ok:"Passed",fehler:"Failed",abbruch:"Aborted"};
  const rows=KEYS.filter(k=>v[k[0]]!=null).map(([k,n,t,f])=>`<tr><td>${n}<div class="meta">${t}</div></td><td class="num">${(f||(x=>x.toLocaleString("de-DE")))(v[k])}</td>${p?`<td class="num">${p[k]!=null?(f||(x=>x.toLocaleString("de-DE")))(p[k]):"–"}</td>`:""}</tr>`).join("");
- const b=`<div class="dh"><div><span class="tag">${esc(d.serial||d.dev)}</span><h2 id="dt">${esc(d.model)}</h2><span class="meta">${size(d.size)} · ${esc(d.use)}</span></div><button data-a="close">Schließen</button></div><div class="db">
+ const b=`<div class="dh"><div><span class="tag">${esc(d.serial||d.dev)}</span><h2 id="dt">${esc(d.model)}</h2><span class="meta">${size(d.size)} · ${esc(d.use)}</span></div><button data-a="close">Schließen</button></div><div class="tabs" role="tablist">${[["","Übersicht"],["log","SMART-Log"]].map(([k,n])=>`<button role="tab" id="tab-${k||"main"}" aria-selected="${(H.tab||"")===k}" data-a="tab" data-tab="${k}" ${dv}>${n}</button>`).join("")}</div><div class="db" role="tabpanel">${H.tab==="log"?`<div class="row" style="margin:16px 0 10px"><button class="go" data-a="copy" ${H.log?"":"disabled"}>Alles kopieren</button><button data-a="smartlog" ${dv}>Neu auslesen</button></div>${H.logErr?`<p class="err">${esc(H.logErr)}</p>`:H.log==null?"<p>Wird ausgelesen …</p>":`<pre id="smartlog" tabindex="0">${esc(H.log)}</pre><p class="meta" style="margin-top:10px">Entspricht dem Befehl <code>smartctl -x ${esc(d.dev)}</code> in der Shell. Das Log enthält die Seriennummer der Platte.</p>`}</div>`:`
  <h3 style="font-size:22px;margin-top:16px">${badge(h)}</h3><p>${esc(h.advice)}</p>${h.reasons.length?`<ul class="why">${h.reasons.map(x=>`<li>${esc(x.text)}</li>`).join("")}</ul>`:""}
  ${h.left!=null?`<p style="margin-top:10px">Wenn du sie weiter so nutzt wie bisher, ist die vorgesehene Lebensdauer in ${h.left>10?"mehr als 10 Jahren":"etwa "+(h.left<1?Math.max(1,Math.round(h.left*12))+" Monaten":h.left.toLocaleString("de-DE",{maximumFractionDigits:0})+" Jahren")} aufgebraucht. Das ist nur eine grobe Schätzung.</p>`:""}
  ${v.ok&&v.ssd&&v.wear==null?`<p class="meta" style="margin-top:10px">Zur Abnutzung liefert dieses Modell keine verlässliche Angabe. Achte deshalb besonders auf Fehler und Selbsttests.</p>`:""}
@@ -1643,8 +1651,7 @@ function healthDlg(){const d=H.d;if(!d){set($("#dlg"),`<div class="dh"><h2 id="d
  ${v.ok?`<h3>Selbsttest</h3><p>Die Platte prüft sich dabei selbst. Deine Daten bleiben unverändert, der Server läuft weiter.</p>${v.running!=null?`<p style="margin-top:8px"><b>Test läuft: ${v.running} %</b></p><div class="bar"><i style="width:${v.running}%"></i></div><button class="link" data-a="selftest" data-kind="abort" ${dv}>Abbrechen</button>`:`<div class="row" style="margin-top:8px"><button data-a="selftest" data-kind="short" ${dv}>Kurzer Test (etwa 2 Minuten)</button><button data-a="selftest" data-kind="long" ${dv}>Langer Test (kann Stunden dauern)</button></div>`}
  ${v.tests.length?`<table style="margin-top:12px"><tr><th>Self-test</th><th>Result</th><th class="num">Power-On Hours</th></tr>${v.tests.slice(0,8).map(t=>`<tr><td>${t.long?"Extended":"Short"}</td><td class="${t.result==="fehler"?"err":""}">${R[t.result]}</td><td class="num">${t.hours!=null?t.hours.toLocaleString("de-DE")+" h":"–"}</td></tr>`).join("")}</table>`:`<p class="meta" style="margin-top:8px">Noch kein abgeschlossener Test.</p>`}`:""}
  ${v.attrs.length?`<details data-k="attrs" ${open.attrs?"open":""}><summary>All SMART Attributes (${v.attrs.length})</summary><div class="scroll"><table><tr><th class="num">ID</th><th>Attribute</th><th class="num">Value</th><th class="num">Worst</th><th class="num">Threshold</th><th class="num">Raw Value</th></tr>${v.attrs.map(a=>`<tr><td class="num">${a.id}</td><td class="${a.failed==="now"?"err":""}">${esc(a.name)}</td><td class="num">${a.value??"–"}</td><td class="num">${a.worst??"–"}</td><td class="num">${a.thresh??"–"}</td><td class="num">${esc(a.raw)}</td></tr>`).join("")}</table></div></details>`:""}
- ${H.log==null?`<button class="link" data-a="smartlog" ${dv}>Vollständiges SMART-Protokoll anzeigen</button>`:`<h3>Vollständiges SMART-Protokoll</h3><pre tabindex="0">${esc(H.log)}</pre>`}
- <p class="meta" style="margin-top:14px">Ausgelesen: ${v.at?day(v.at):"–"}</p></div>`;
+ <p class="meta" style="margin-top:14px">Ausgelesen: ${v.at?day(v.at):"–"}</p></div>`}`;
  const pre=$("#dlg pre"),sc=[$("#dlg").scrollTop,pre?pre.scrollTop:0];set($("#dlg"),b,"dlg");$("#dlg").scrollTop=sc[0];if($("#dlg pre"))$("#dlg pre").scrollTop=sc[1];if(!$("#dlg").open)$("#dlg").showModal()}
 function pool(p){const v=p.verdict,ds=S.datasets.filter(d=>d.name===p.name||d.name.startsWith(p.name+"/")),root=ds.find(d=>d.name===p.name),tot=root?root.used+root.avail:p.size,us=root?root.used:p.alloc;
  const list=ds.filter(d=>d.own>1e6).sort((a,b)=>b.own-a.own),sn=(snaps?.list||[]).filter(x=>x.name.startsWith(p.name+"/")||x.name.startsWith(p.name+"@"));
@@ -1706,7 +1713,10 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-a]")
   if(a==="logout"){await api("/api/logout",{});login();return}
   if(a==="demo")await api("/api/demo",{what:b.dataset.w});
   else if(a==="snap"){const d=new Date(),z=n=>String(n).padStart(2,"0"),tag=`hand-${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`;await api("/api/do/snapshot",{dataset:document.getElementById("ds-"+pool).value,tag});snaps=null;say("Snapshot erstellt.")}
-  else if(a==="smartlog"){const me=H,t=(await api("/api/smartlog?dev="+encodeURIComponent(b.dataset.dev))).text;if(H===me){me.log=t;healthDlg()}return}
+  else if(a==="tab"||a==="smartlog"){const me=H;if(a==="tab"){me.tab=b.dataset.tab;healthDlg();$("#dlg").scrollTop=0;if(me.tab!=="log"||me.log!=null)return}
+   me.log=me.logErr=null;healthDlg();try{me.log=(await api("/api/smartlog?dev="+encodeURIComponent(me.dev))).text}catch(x){me.logErr=x.message}if(H===me)healthDlg();return}
+  else if(a==="copy"){const p=$("#smartlog");let ok=false;try{await navigator.clipboard.writeText(H.log);ok=true}catch{const g=getSelection(),q=document.createRange();q.selectNodeContents(p);g.removeAllRanges();g.addRange(q);ok=document.execCommand("copy");if(ok)g.removeAllRanges()}
+   b.textContent=ok?"Kopiert":"Markiert, jetzt Strg+C drücken";setTimeout(()=>b.textContent="Alles kopieren",2500);return}
   else if(a==="selftest"||a==="reread"){await api("/api/do/"+a,{dev:b.dataset.dev,kind:b.dataset.kind});if(a==="reread")say("Neu ausgelesen.")}
   else if(a==="mail"){await api("/api/do/mail",{on:!!b.dataset.on});say(b.dataset.on?"Nachrichten sind an. Schick dir am besten gleich eine Testnachricht.":"Nachrichten sind aus.")}
   else if(a==="mailtest"){await api("/api/do/mailtest",{});say("Testnachricht abgeschickt. Wohin sie geht, steht in Proxmox unter Rechenzentrum, Benachrichtigungen.")}
